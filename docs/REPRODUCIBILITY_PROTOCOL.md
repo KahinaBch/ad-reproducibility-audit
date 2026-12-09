@@ -58,6 +58,9 @@ Script: `src/scan_keywords_update_workbook.py`
   - Updates workbook columns including `Keywords Matched` and `Code repository link`
   - `workbooks/{year}/keyword_scan_log.csv` (includes `repo_link` and `matched_row`)
 
+Notes:
+- Keywords are matched as whole words (case-insensitive). Substring matching counted "script" inside "manuscript"/"transcript" in 662 of 913 papers in the first 2025 run.
+
 ### Step 4 — Sex-specific keyword scan (AD-specific)
 Script: `src/scan_sex_keywords_update_workbook.py`
 
@@ -81,21 +84,32 @@ Script: `src/scan_dataset_mentions_update_workbook.py`
   - year PDF folder
   - workbook path
   - dataset catalogue JSON path (default: sibling repo `ad-dataset-catalogue/data/neuroimaging_genetics.json`)
+  - search terms per dataset id: `config/dataset_search_terms.json`
 - Output:
   - Updated workbook columns:
     - `Dataset(s) mentioned?`
     - `Dataset names matched`
-  - `workbooks/{year}/dataset_scan_log.csv` (includes `datasets_found` and `matched_row`)
+  - `workbooks/{year}/dataset_scan_log.csv` (includes `datasets_found`, `matched_row` and `references_excluded`)
+
+Matching rules:
+- Each dataset is searched by its catalogue `name` plus the terms in the config file; `"use_name": false` drops an ambiguous name (MAPT = tau gene, SAS = statistics software, IDEAL / CLAS = common words) in favour of full names.
+- Acronyms (terms without lowercase letters) are case-sensitive; other terms ignore case and accents, after joining words split by end-of-line hyphenation.
+- Only text before the last `REFERENCES` heading is searched, so a citation in the reference list is not a mention (`--include-references` restores whole-PDF search). Papers without a detectable heading are searched in full.
 
 Notes:
 - This is a keyword-search heuristic; manual validation is recommended.
+- When datasets are added to the catalogue, check new names for ambiguity and add full names to the config file before rerunning.
 
 ### Step 5 — Manual curation
 
-Manual checks in workbook:
-- `False Positive?`
-- `Shared code?`
-- `Shared data?`
+Script: `src/prepare_sharing_review.py`
+
+1. Prepare: lists sharing candidates (rules in `src/sharing_rules.py`: repository link, explicit code statement or code-hosting name, data-repository name) in a `Sharing review` sheet, with title, DOI link and the triggering PDF passage. Existing decisions are kept when it is rerun.
+2. Review: set `Shared code?` / `Shared data?` to Yes or No for each candidate.
+3. Apply (`--apply`): copies the decisions into the month sheets read by Steps 7–8.
+
+Other manual checks in the month sheets:
+- `False Positive?` (a Yes removes the paper from all denominators)
 - `Language(s)`
 
 ### Step 5b — Author and name-based gender enrichment (intermediate)
@@ -130,6 +144,7 @@ Script: `src/run_ad_analysis.py`
 
 Notes:
 - If the workbook has blank link/sharing fields, Step 7 can optionally merge `keyword_scan_log.csv` by (month, sheet row) to fill missing `Link` / `Code repository link` and infer missing sharing flags.
+- Inferred sharing uses only specific evidence (`src/sharing_rules.py`); generic method words (script, pipeline, workflow, repository, reproducible) are not evidence of sharing. The summary reports how many papers have `Shared code?` set by hand, so candidate counts and confirmed counts can be told apart.
 
 ### Step 8 — Plot generation
 Script: `src/plot_ad_results.py`
@@ -175,3 +190,8 @@ Before plots (Step 8):
     - `sex-aware main focus`: 37
     - `sex-aware consideration`: 196
     - `none`: 680
+- Method revision rerun (December 2026), Python 3.11 env `ad-reproducibility` from `environment.yml`:
+  - Steps 3, 4b, 7 and 8 rerun on the same 913 PDFs with whole-word keywords, evidence-based sharing rules, per-dataset search terms and reference lists excluded; dataset catalogue at 72 datasets.
+  - Keyword match 810 → 441 papers; sharing candidates: code 127, data 21 (previously 809 and 27 inferred).
+  - Papers with ≥1 dataset mention 482 → 402 (references excluded in 879 PDFs); MAPT 72 → 5.
+  - Step 5: 134 candidates written to the `Sharing review` sheet; manual confirmation pending.

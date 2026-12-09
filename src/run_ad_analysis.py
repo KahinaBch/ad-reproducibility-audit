@@ -25,6 +25,8 @@ import pandas as pd
 import openpyxl
 from scipy import stats
 
+from sharing_rules import is_code_candidate, is_data_candidate
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
@@ -78,15 +80,6 @@ def _safe_yes_series(df: pd.DataFrame, col: str) -> pd.Series:
         return pd.Series(False, index=df.index)
     s = df[col].fillna("").astype(str).str.lower().str.strip()
     return s.eq("yes")
-
-
-def _looks_like_repo_link(val: str) -> bool:
-    if not val:
-        return False
-    s = str(val).strip().lower()
-    if not s or s in {"none", "nan"}:
-        return False
-    return s.startswith("http") or "github.com" in s or "gitlab.com" in s or "osf.io" in s or "zenodo" in s
 
 
 def augment_from_keyword_scan_log(df: pd.DataFrame, keyword_log_csv: Path | None) -> pd.DataFrame:
@@ -168,18 +161,11 @@ def augment_from_keyword_scan_log(df: pd.DataFrame, keyword_log_csv: Path | None
         repo_existing = df2["Code repository link"].fillna("").astype(str).str.strip()
         df2["Code repository link"] = repo_existing.where(repo_existing.ne(""), repo_link)
 
-    # Infer sharing flags if missing/blank in workbook
-    code_indicators = {
-        "github", "gitlab", "repository", "repo", "script", "pipeline", "workflow", "open-source", "open source",
-        "code availability", "reproducible", "reproducibility",
-    }
-    data_indicators = {"zenodo", "dryad", "figshare", "osf", "dataverse", "open data", "dataset", "data availability"}
-
-    kw = df2.get("keywords_found", pd.Series("", index=df2.index)).fillna("").astype(str).str.lower()
-    kw_set = kw.apply(lambda v: {t.strip() for t in v.split(";") if t.strip()})
-
-    inferred_code = kw_set.apply(lambda s: any(t in s for t in code_indicators)) | repo_link.apply(_looks_like_repo_link)
-    inferred_data = kw_set.apply(lambda s: any(t in s for t in data_indicators))
+    # Infer sharing flags only where the workbook is blank, from specific evidence
+    # (repository link, explicit code statement, data-repository name); see sharing_rules.py.
+    kw = df2.get("keywords_found", pd.Series("", index=df2.index)).fillna("").astype(str)
+    inferred_code = pd.Series([is_code_candidate(k, l) for k, l in zip(kw, repo_link)], index=df2.index)
+    inferred_data = pd.Series([is_data_candidate(k, l) for k, l in zip(kw, repo_link)], index=df2.index)
 
     if "Shared code?" in df2.columns:
         existing = df2["Shared code?"].fillna("").astype(str).str.strip()
@@ -324,6 +310,7 @@ def save_summary_excel(results: dict, out_path: Path, year: int):
         ["% keyword match", f"{results['pct_keyword_match']}%"],
         ["", ""],
         ["--- CODE & DATA SHARING ---", ""],
+        ["Papers with 'Shared code?' set by hand (Step 5)", results.get("n_reviewed", "N/A")],
         ["Shared code", results["n_shared_code"]],
         ["% shared code", f"{results['pct_shared_code']}%"],
         ["Shared data", results["n_shared_data"]],
@@ -391,6 +378,10 @@ def main():
 
     log.info("=== Step 7: Statistical Analysis ===")
     df = load_workbook_to_df(args.xlsx)
+    n_reviewed = int(sum(
+        df[c].fillna("").astype(str).str.strip().ne("").sum()
+        for c in ("Shared code?",) if c in df.columns
+    ))
     keyword_log = args.keyword_log_csv
     if keyword_log is None:
         candidate = args.xlsx.parent / "keyword_scan_log.csv"
@@ -399,6 +390,7 @@ def main():
     log.info(f"  Loaded {len(df)} rows from workbook.")
 
     results = run_analysis(df, args.year)
+    results["n_reviewed"] = n_reviewed
 
     # Print key results
     log.info(f"\n{'='*50}")

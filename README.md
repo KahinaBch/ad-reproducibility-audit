@@ -29,10 +29,10 @@ Detailed workflow protocol: [`docs/REPRODUCIBILITY_PROTOCOL.md`](docs/REPRODUCIB
 |------|--------|-------------|
 | 1 | `src/get_ad_dois_by_year.py` | Retrieve DOI list from Crossref |
 | 2 | `src/sort_ad_pdfs_by_acceptance_and_build_workbook.py` | Sort PDFs by acceptance month, build Excel workbook |
-| 3 | `src/scan_keywords_update_workbook.py` | Scan PDFs for code-availability / reproducibility keywords (+ repo link) |
+| 3 | `src/scan_keywords_update_workbook.py` | Scan PDFs for code-availability / reproducibility keywords, as whole words (+ repo link) |
 | 4 | `src/scan_sex_keywords_update_workbook.py` | **NOVEL**: detect sex-specific analysis keywords |
-| 4b | `src/scan_dataset_mentions_update_workbook.py` | Detect mentions of known AD datasets (keyword search using dataset catalogue names) |
-| 5 | Manual curation | Validate keyword matches (False Positive?, Shared code?, Shared data?) |
+| 4b | `src/scan_dataset_mentions_update_workbook.py` | Detect mentions of known AD datasets (catalogue names + `config/dataset_search_terms.json`, reference lists excluded) |
+| 5 | Manual curation (`src/prepare_sharing_review.py`) | Confirm sharing candidates (Shared code?, Shared data?) in a review sheet |
 | 5b | `src/add_author_gender_from_doi.py` | Add first/last author + inferred gender (optional) |
 | 6 | `src/add_affiliation_country_from_pdfs.py` | Extract first-author country from PDFs |
 | 7 | `src/run_ad_analysis.py` | Statistical analysis |
@@ -41,6 +41,8 @@ Detailed workflow protocol: [`docs/REPRODUCIBILITY_PROTOCOL.md`](docs/REPRODUCIB
 ### Notes on logs and augmentation
 
 The scan scripts write CSV logs that can be merged back into the workbook-derived dataframe during Steps 7–8 to prevent undercounting when workbook cells are blank.
+
+Where "Shared code?" / "Shared data?" are blank, Steps 7–8 mark a paper as sharing only on specific evidence (`src/sharing_rules.py`): a repository link, an explicit code statement or code-hosting name (GitHub, GitLab, Bitbucket), or a data-repository name (Zenodo, OSF, Figshare, Dryad, Dataverse). Generic method words (script, pipeline, workflow, repository, reproducible) count as keyword matches but not as sharing. A Yes/No entered by hand always takes precedence.
 
 All figures produced by Step 8 are percent/proportion based (not raw counts), and each output file contains a single plot (no multi-panel figures).
 
@@ -59,24 +61,25 @@ Headline results by step:
 
 - **Step 1 (DOIs):** Crossref retrieval produced **6,931 DOIs** → `data/raw/ad_2025_dois.csv`.
 - **Step 2 (PDF sort + workbook):** **913 PDFs** were organized into month folders under `data/raw/pdfs/2025/{Month}/` and compiled into `workbooks/2025/AD-ReproducibleResearch_2025.xlsx` (**913 workbook rows**).
-- **Step 3 (Open-science keyword scan):** `workbooks/2025/keyword_scan_log.csv` created; Step 7 summary shows **810/913 papers (88.7%)** with an open-science keyword match and **86/913 papers (9.4%)** with an extracted repository link (including **80 GitHub links**).
+- **Step 3 (Open-science keyword scan):** `workbooks/2025/keyword_scan_log.csv` created; Step 7 summary shows **441/913 papers (48.3%)** with an open-science keyword match (whole words) and **86/913 papers (9.4%)** with an extracted repository link (including **80 GitHub links**).
 - **Step 4 (Sex-specific keywords):** `workbooks/2025/sex_keyword_scan_log.csv` created; Step 7 summary shows **233/913 papers (25.5%)** with sex-specific keywords.
   - Sex-aware level breakdown in the workbook: **37 “sex-aware main focus”**, **196 “sex-aware consideration”**, remainder “none/unknown”.
-- **Step 4b (Dataset mentions):** `workbooks/2025/dataset_scan_log.csv` created; **482/913 PDFs (52.8%)** mentioned ≥1 known dataset.
-  - Most frequently detected datasets (counts): **ADNI (175)**, **NACC (136)**, **UK Biobank (92)**, **MAPT (72)**, **A4 Study (41)**.
-- **Step 5 (Manual curation):** Workbook columns `False Positive?`, `Shared code?`, `Shared data?` were manually reviewed/curated to validate scan outputs.
+- **Step 4b (Dataset mentions):** `workbooks/2025/dataset_scan_log.csv` created against the 72-dataset catalogue; **402/913 PDFs (44.0%)** mention ≥1 known dataset outside their reference list.
+  - Most frequently detected datasets (counts): **ADNI (153)**, **NACC (136)**, **UK Biobank (34)**, **ROSMAP (33)**, **WRAP (32)**, **Rush MAP (30)**, **A4 Study (26)**.
+- **Step 5 (Manual curation):** **134 sharing candidates** (128 code, 21 data) listed in the workbook's `Sharing review` sheet; their manual confirmation is **pending**, so the sharing figures below are candidate counts.
 - **Step 5b (Author metadata + gender, optional):** `workbooks/2025/author_gender_log.csv` created for first/last authors; used by Step 8 to generate gender distribution figures.
 - **Step 6 (Country extraction):** `workbooks/2025/pdf_affiliation_country_log.csv` created; Step 7 summary shows **905/913 papers (99.1%)** with an identified first-author country.
 - **Step 7 (Analysis):** `workbooks/2025/AD_2025_analysis.xlsx` generated. Key results:
-  - **Code sharing:** 809/913 (88.6%)
-  - **Data sharing:** 27/913 (3.0%)
-  - **Code OR data sharing:** 810/913 (88.7%)
+  - **Code sharing (candidates):** 127/913 (13.9%)
+  - **Data sharing (candidates):** 21/913 (2.3%)
+  - **Code OR data sharing (candidates):** 133/913 (14.6%)
   - Hosting platforms detected in links (counts): **GitHub 80**, **OSF 4**, **Zenodo 2**
 - **Step 8 (Figures):** Figures written to `plots/2025/fig*.png` (see Step 8 section below for per-figure descriptions).
 
 Notes:
 - Step 7/8 “sharing” metrics are augmented using scan logs to avoid undercounting when workbook fields are blank.
 - Step 4b results are computed from the PDF scan log (one row per scanned PDF).
+- **Method revision (December 2026).** An earlier version of these results reported 88.6% code sharing and MAPT in 72 papers. Both were artefacts: keywords were matched as substrings ("script" inside "manuscript" in 662 papers) and generic method words counted as sharing; the dataset search matched "MAPT" (the tau gene), SAS (the software), "Acad" (Proc Natl Acad Sci) and similar words, and counted reference-list citations. Steps 3, 4b, 7 and 8 were rerun with whole-word matching, evidence-based sharing rules, per-dataset search terms and reference lists excluded.
 
 ---
 
@@ -140,7 +143,7 @@ Outputs:
 - Writes `workbooks/2023/sex_keyword_scan_log.csv`
 
 ### Step 4b — Scan dataset mentions (keyword search)
-This step uses dataset names from the dataset catalogue JSON (`ad-dataset-catalogue/data/neuroimaging_genetics.json`, field: `name`) and scans PDF text for those names.
+This step uses the datasets of the catalogue JSON (`ad-dataset-catalogue/data/neuroimaging_genetics.json`) and scans PDF text for each dataset's `name` plus the extra terms in `config/dataset_search_terms.json` (full names; ambiguous names such as MAPT, SAS, IDEAL or CLAS are replaced by their full names). Acronyms are matched case-sensitively, and only the text before the last `REFERENCES` heading is searched (add `--include-references` to search the whole PDF). When a dataset is added to the catalogue, check whether its name is ambiguous and add its full name to the config file.
 
 ```bash
 python src/scan_dataset_mentions_update_workbook.py \
@@ -161,10 +164,19 @@ Outputs:
 - Writes `workbooks/2023/dataset_scan_log.csv`
 
 ### Step 5 — Manual curation
-Open the workbook and manually verify:
-- `False Positive?` (Yes/blank)
-- `Shared code?` (Yes/blank)
-- `Shared data?` (Yes/blank)
+List the sharing candidates (repository link, explicit code statement, or data-repository name) in a `Sharing review` sheet, with the passage of the PDF that triggered each one:
+```bash
+python src/prepare_sharing_review.py \
+  --xlsx workbooks/2023/AD-ReproducibleResearch_2023.xlsx \
+  --year-folder /path/to/your/2023_pdfs
+```
+In that sheet, set `Shared code?` and `Shared data?` to Yes or No for each paper (the DOI column links to the article), then copy the decisions into the month sheets:
+```bash
+python src/prepare_sharing_review.py \
+  --xlsx workbooks/2023/AD-ReproducibleResearch_2023.xlsx --apply
+```
+Rerunning the first command keeps decisions already entered. Also check, where relevant:
+- `False Positive?` (Yes/blank; a Yes removes the paper from all denominators)
 - `Language(s)`
 
 ### Step 5b — Add first/last author + inferred gender (intermediate)

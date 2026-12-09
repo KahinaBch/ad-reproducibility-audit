@@ -76,16 +76,24 @@ def extract_text_pypdf2(pdf_path: Path) -> list[str]:
     return pages
 
 
+# Keywords are matched as whole words: a plain substring search counted "script"
+# inside "manuscript" and "transcript" (662 of 913 papers in the 2025 run).
+KEYWORD_PATTERNS = {
+    kw: re.compile(rf"(?<![a-z0-9]){re.escape(kw.lower())}(?![a-z0-9])") for kw in CODE_REPRO_KEYWORDS
+}
+
+
 def scan_keywords(pages: list[str]) -> list[str]:
     """
-    Scan pages for code-availability and reproducibility keywords.
+    Scan pages for code-availability and reproducibility keywords (whole words, any case).
     Stops scanning pages once a keyword is found (replicates MRM notebook logic).
     Returns list of matched keywords.
     """
     matched = set()
-    for keyword in CODE_REPRO_KEYWORDS:
-        for page_text in pages:
-            if keyword.lower() in page_text.lower():
+    lowered = [p.lower() for p in pages]
+    for keyword, pattern in KEYWORD_PATTERNS.items():
+        for page_text in lowered:
+            if pattern.search(page_text):
                 matched.add(keyword)
                 break  # Stop scanning pages for this keyword once found
     return sorted(matched)

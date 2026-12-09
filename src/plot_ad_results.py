@@ -28,6 +28,8 @@ import numpy as np
 import pandas as pd
 import openpyxl
 
+from sharing_rules import is_code_candidate, is_data_candidate
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
@@ -90,15 +92,6 @@ def load_df(xlsx_path: Path) -> pd.DataFrame:
         frames.append(df)
     wb.close()
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
-
-
-def _looks_like_repo_link(val: str) -> bool:
-    if not val:
-        return False
-    s = str(val).strip().lower()
-    if not s or s in {"none", "nan"}:
-        return False
-    return s.startswith("http") or "github.com" in s or "gitlab.com" in s or "osf.io" in s or "zenodo" in s
 
 
 def augment_from_keyword_scan_log(df: pd.DataFrame, keyword_log_csv: Path | None) -> pd.DataFrame:
@@ -167,17 +160,10 @@ def augment_from_keyword_scan_log(df: pd.DataFrame, keyword_log_csv: Path | None
         existing = df2["Code repository link"].fillna("").astype(str).str.strip()
         df2["Code repository link"] = existing.where(existing.ne(""), repo_link)
 
-    # Infer sharing if empty
-    code_indicators = {
-        "github", "gitlab", "repository", "repo", "script", "pipeline", "workflow", "open-source", "open source",
-        "code availability", "reproducible", "reproducibility",
-    }
-    data_indicators = {"zenodo", "dryad", "figshare", "osf", "dataverse", "open data", "dataset", "data availability"}
-
-    kw = df2.get("keywords_found", pd.Series("", index=df2.index)).fillna("").astype(str).str.lower()
-    kw_set = kw.apply(lambda v: {t.strip() for t in v.split(";") if t.strip()})
-    inferred_code = kw_set.apply(lambda s: any(t in s for t in code_indicators)) | repo_link.apply(_looks_like_repo_link)
-    inferred_data = kw_set.apply(lambda s: any(t in s for t in data_indicators))
+    # Infer sharing only where the workbook is blank, from specific evidence (see sharing_rules.py)
+    kw = df2.get("keywords_found", pd.Series("", index=df2.index)).fillna("").astype(str)
+    inferred_code = pd.Series([is_code_candidate(k, l) for k, l in zip(kw, repo_link)], index=df2.index)
+    inferred_data = pd.Series([is_data_candidate(k, l) for k, l in zip(kw, repo_link)], index=df2.index)
 
     if "Shared code?" in df2.columns:
         existing = df2["Shared code?"].fillna("").astype(str).str.strip()
@@ -260,13 +246,24 @@ def _country_to_region(country: str) -> str:
     if not c:
         return "Unknown"
 
+    # Country names as written in the catalogue's `origin` lists.
     europe = {
-        "UK", "Finland", "France", "Greece", "Italy", "Poland", "Spain", "Germany", "Netherlands", "Sweden",
+        "UK", "Ireland", "Finland", "France", "Greece", "Italy", "Poland", "Spain", "Portugal", "Germany",
+        "Netherlands", "Belgium", "Switzerland", "Austria", "Sweden", "Norway", "Denmark", "Iceland", "Serbia",
     }
-    americas = {"USA", "Canada", "Argentina", "Brazil", "Chile", "Colombia", "Mexico", "Peru"}
-    asia = {"Japan", "South Korea", "India"}
-    africa = {"Ghana", "Nigeria", "Uganda", "Tanzania"}
-    oceania = {"Australia"}
+    americas = {
+        "USA", "Canada", "Argentina", "Brazil", "Chile", "Colombia", "Mexico", "Peru", "Cuba",
+        "Dominican Republic", "Puerto Rico", "Venezuela",
+    }
+    asia = {
+        "Japan", "South Korea", "India", "China", "Taiwan", "Hong Kong", "Singapore", "Vietnam", "Philippines",
+        "Turkey",
+    }
+    africa = {
+        "Ghana", "Nigeria", "Uganda", "Tanzania", "Congo", "Republic of Congo", "Democratic Republic of Congo",
+        "Central African Republic",
+    }
+    oceania = {"Australia", "New Zealand"}
 
     if c in europe:
         return "Europe"
