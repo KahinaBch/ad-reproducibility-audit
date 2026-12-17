@@ -134,7 +134,12 @@ Script: `src/add_affiliation_country_from_pdfs.py`
 - Input: year PDF folder, workbook path
 - Output:
   - Updated workbook country fields
-  - `workbooks/{year}/pdf_affiliation_country_log.csv`
+  - `workbooks/{year}/pdf_affiliation_country_log.csv` (includes `status` and the `affiliation` text used)
+
+Extraction rules:
+- The first author's affiliation is number 1. It is read from page 1, then page 2, then the `AFFILIATIONS` list at the end of the article; papers with a single unnumbered affiliation use the paragraph before `Correspondence`.
+- The country is the last country named in that affiliation, matched as a whole word.
+- If no affiliation is found, the correspondence address is used and the row gets status `check`, to be verified by hand.
 
 ### Step 7 — Statistical analysis
 Script: `src/run_ad_analysis.py`
@@ -195,3 +200,7 @@ Before plots (Step 8):
   - Keyword match 810 → 441 papers; sharing candidates: code 127, data 21 (previously 809 and 27 inferred).
   - Papers with ≥1 dataset mention 482 → 402 (references excluded in 879 PDFs); MAPT 72 → 5.
   - Step 5: 134 candidates written to the `Sharing review` sheet; manual confirmation pending.
+- Country correction (December 2026): Step 6 rewritten to read the first author's affiliation instead of searching the page header for substrings; Steps 6, 7 and 8 rerun.
+  - 912/913 papers attributed (previously 905); the country changed for 253 papers; United States 642 → 497.
+  - Checked against the correspondence address on page 1 (813 papers): 30 differed, all because the corresponding author works in another country.
+  - Not attributed: the World Dementia Council statement (February, row 2), which lists no author affiliation.

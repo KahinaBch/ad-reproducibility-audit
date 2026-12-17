@@ -41,26 +41,56 @@ log = logging.getLogger(__name__)
 PURPLE = "#7C3AED"
 PINK = "#BE185D"
 BLUE_DARK = "#1E3A8A"
-BG = "#0F0A1E"
-TEXT = "#F3F4F6"
-ACCENT = "#DDD6FE"
 GRAY = "#6B7280"
 
-plt.rcParams.update({
-    "figure.facecolor": BG,
-    "axes.facecolor": "#1A1030",
-    "axes.edgecolor": "#3D2070",
-    "axes.labelcolor": TEXT,
-    "xtick.color": TEXT,
-    "ytick.color": TEXT,
-    "text.color": TEXT,
-    "grid.color": "#2D1B69",
-    "grid.alpha": 0.4,
-    "font.family": "DejaVu Sans",
-    "font.size": 11,
-    "axes.titlesize": 13,
-    "axes.titleweight": "bold",
-})
+# Dark and light versions, matching the website's two themes. The continent colours follow the
+# website's world map and are chosen per background so that they stay distinguishable, including
+# with colour-blindness.
+THEMES = {
+    "dark": {
+        "suffix": "", "bg": "#0F0A1E", "panel": "#1A1030", "spine": "#3D2070", "grid": "#2D1B69",
+        "text": "#F3F4F6", "accent": "#DDD6FE", "bar_edge": "#DDD6FE",
+        "continents": {"North America": "#7C3AED", "Europe": "#EC4899", "Asia": "#0EA5E9", "South America": "#0D9488",
+                       "Africa": "#65A30D", "Oceania": "#B45309", "Multi-region": "#94A3B8", "Other": "#6B7280"},
+    },
+    "light": {
+        "suffix": "_light", "bg": "#FFFFFF", "panel": "#FFFFFF", "spine": "#D5CCE6", "grid": "#D5CCE6",
+        "text": "#1F1535", "accent": "#1F1535", "bar_edge": "#FFFFFF",
+        "continents": {"North America": "#5B21B6", "Europe": "#EC4899", "Asia": "#2563EB", "South America": "#0891B2",
+                       "Africa": "#166534", "Oceania": "#D97706", "Multi-region": "#64748B", "Other": "#6B7280"},
+    },
+}
+
+
+def use_theme(name: str) -> None:
+    """Set the colours used by the figures drawn next ("dark" or "light")."""
+    global THEME, ACCENT, BAR_EDGE
+    THEME = THEMES[name]
+    ACCENT, BAR_EDGE = THEME["accent"], THEME["bar_edge"]
+    plt.rcParams.update({
+        "figure.facecolor": THEME["bg"],
+        "axes.facecolor": THEME["panel"],
+        "axes.edgecolor": THEME["spine"],
+        "axes.labelcolor": THEME["text"],
+        "xtick.color": THEME["text"],
+        "ytick.color": THEME["text"],
+        "text.color": THEME["text"],
+        "grid.color": THEME["grid"],
+        "grid.alpha": 0.4,
+        "font.family": "DejaVu Sans",
+        "font.size": 11,
+        "axes.titlesize": 13,
+        "axes.titleweight": "bold",
+    })
+
+
+use_theme("dark")
+
+
+def themed(file_name: str) -> str:
+    """fig.png -> fig_light.png for the light theme."""
+    return file_name.replace(".png", f"{THEME['suffix']}.png")
+
 
 MONTHS = [
     "January", "February", "March", "April", "May", "June",
@@ -438,22 +468,13 @@ def fig_dataset_mentions(
     regions = [r[3] for r in rows]
 
     region_order = ["Americas", "Europe", "Asia", "Africa", "Oceania", "Multi-region", "Other", "Unknown"]
-    region_palette = {
-        "Americas": PURPLE,
-        "Europe": BLUE_DARK,
-        "Asia": PINK,
-        "Africa": "#0E7490",
-        "Oceania": "#065F46",
-        "Multi-region": "#A855F7",
-        "Other": GRAY,
-        "Unknown": GRAY,
-    }
+    region_palette = {**THEME["continents"], "Americas": THEME["continents"]["North America"]}
     colors = [region_palette.get(r, GRAY) for r in regions]
 
     fig_h = max(6.0, 0.35 * len(labels) + 1.8)
     fig, ax = plt.subplots(figsize=(11.5, fig_h))
     y = np.arange(len(labels))
-    bars = ax.barh(y, pcts, color=colors, alpha=0.85, edgecolor=ACCENT, linewidth=0.5)
+    bars = ax.barh(y, pcts, color=colors, alpha=0.85, edgecolor=BAR_EDGE, linewidth=0.5)
     ax.set_yticks(list(y))
     ax.set_yticklabels(labels, fontsize=9)
     ax.invert_yaxis()
@@ -473,7 +494,7 @@ def fig_dataset_mentions(
         ax.legend(handles=legend_items, fontsize=9, loc="lower right", framealpha=0.25)
 
     plt.tight_layout()
-    path = out_dir / out_name
+    path = out_dir / themed(out_name)
     plt.savefig(path, dpi=150, bbox_inches="tight")
     plt.close()
     log.info(f"  Saved: {path}")
@@ -511,7 +532,7 @@ def fig_sex_analysis_by_month(df: pd.DataFrame, year: int, out_dir: Path):
     months = [r["month"] for r in monthly]
     pcts = [r["pct"] for r in monthly]
 
-    bars = ax.bar(months, pcts, color=PINK, alpha=0.85, edgecolor=ACCENT, linewidth=0.6, zorder=3)
+    bars = ax.bar(months, pcts, color=PINK, alpha=0.85, edgecolor=BAR_EDGE, linewidth=0.6, zorder=3)
     ax.plot(months, pcts, color=ACCENT, linewidth=2, marker="o", markersize=5, zorder=4)
 
     for bar, pct in zip(bars, pcts):
@@ -556,7 +577,7 @@ def fig_sex_analysis_overall(df: pd.DataFrame, year: int, out_dir: Path):
     labels = ["Sex analysis (Yes)", "Sex analysis (No)"]
     vals = [round(pct_sex, 1), round(pct_no, 1)]
     colors = [PINK, GRAY]
-    bars = ax.bar(labels, vals, color=colors, alpha=0.85, edgecolor=ACCENT, linewidth=0.6)
+    bars = ax.bar(labels, vals, color=colors, alpha=0.85, edgecolor=BAR_EDGE, linewidth=0.6)
     ax.set_ylabel("% of Valid Papers")
     ax.set_title(f"Sex-Analysis Keyword Detection Rate — Alzheimer's & Dementia ({year})")
     ax.set_ylim(0, max(vals + [10]) * 1.25)
@@ -609,7 +630,7 @@ def fig_top_sex_keywords(df: pd.DataFrame, year: int, out_dir: Path):
 
     fig, ax = plt.subplots(figsize=(10.5, 6))
     y_pos = np.arange(len(labels))
-    bars = ax.barh(y_pos, pcts, color=PINK, alpha=0.85, edgecolor=ACCENT, linewidth=0.5)
+    bars = ax.barh(y_pos, pcts, color=PINK, alpha=0.85, edgecolor=BAR_EDGE, linewidth=0.5)
     ax.set_yticks(list(y_pos))
     ax.set_yticklabels(labels, fontsize=9)
     ax.invert_yaxis()
@@ -659,7 +680,7 @@ def fig_sex_aware_level_distribution(df: pd.DataFrame, year: int, out_dir: Path)
     labels = ["Main focus", "Consideration", "None", "Other"]
     vals = [float(pcts[k]) for k in order]
     colors = [PURPLE, PINK, BLUE_DARK, GRAY]
-    bars = ax.bar(labels, vals, color=colors, alpha=0.85, edgecolor=ACCENT, linewidth=0.6)
+    bars = ax.bar(labels, vals, color=colors, alpha=0.85, edgecolor=BAR_EDGE, linewidth=0.6)
     ax.set_ylabel("% of Valid Papers")
     ax.set_title(f"Sex-Aware Level Distribution — Alzheimer's & Dementia ({year})")
     ax.set_ylim(0, max(vals + [10]) * 1.25)
@@ -677,7 +698,7 @@ def fig_sex_aware_level_distribution(df: pd.DataFrame, year: int, out_dir: Path)
         )
 
     plt.tight_layout()
-    path = out_dir / "fig6_sex_aware_level_distribution.png"
+    path = out_dir / themed("fig6_sex_aware_level_distribution.png")
     plt.savefig(path, dpi=150, bbox_inches="tight")
     plt.close()
     log.info(f"  Saved: {path}")
@@ -708,7 +729,7 @@ def fig_sharing_over_time(df: pd.DataFrame, year: int, out_dir: Path):
     pcts = [r["pct"] for r in monthly]
     ns = [r["n"] for r in monthly]
 
-    bars = ax.bar(months, pcts, color=PURPLE, alpha=0.8, edgecolor=ACCENT, linewidth=0.6, zorder=3)
+    bars = ax.bar(months, pcts, color=PURPLE, alpha=0.8, edgecolor=BAR_EDGE, linewidth=0.6, zorder=3)
     ax.plot(months, pcts, color=ACCENT, linewidth=2, marker="o", markersize=5, zorder=4)
 
     # Annotate percentage per month (avoid raw counts)
@@ -753,8 +774,39 @@ def fig_sex_keyword_summary(df: pd.DataFrame, year: int, out_dir: Path):
     fig_sex_analysis_overall(df, year, out_dir)
 
 
+# Continents of first-author countries (names as written by Step 6, i.e. pycountry names).
+CONTINENT_COUNTRIES = {
+    "North America": {"United States", "Canada", "Mexico", "Cuba", "Puerto Rico", "Dominican Republic", "Costa Rica",
+                      "Guatemala", "Panama", "Jamaica"},
+    "Europe": {"United Kingdom", "Ireland", "France", "Germany", "Netherlands", "Belgium", "Luxembourg", "Switzerland",
+               "Austria", "Spain", "Portugal", "Italy", "Greece", "Malta", "Sweden", "Norway", "Finland", "Denmark",
+               "Iceland", "Estonia", "Latvia", "Lithuania", "Poland", "Czechia", "Slovakia", "Hungary", "Slovenia",
+               "Croatia", "Serbia", "Romania", "Bulgaria", "Ukraine", "Russian Federation"},
+    "Asia": {"China", "Taiwan", "Taiwan, Province of China", "Hong Kong", "Japan", "Korea, Republic of", "India",
+             "Singapore", "Viet Nam", "Philippines", "Thailand", "Malaysia", "Indonesia", "Pakistan", "Bangladesh",
+             "Sri Lanka", "Nepal", "Iran, Islamic Republic of", "Iraq", "Israel", "Lebanon", "Jordan", "Qatar",
+             "Saudi Arabia", "United Arab Emirates", "Turkey", "Türkiye", "Cyprus"},
+    "South America": {"Brazil", "Argentina", "Chile", "Colombia", "Peru", "Ecuador", "Uruguay", "Paraguay",
+                      "Bolivia, Plurinational State of", "Venezuela, Bolivarian Republic of"},
+    "Africa": {"Ghana", "Nigeria", "Uganda", "Kenya", "Tanzania, United Republic of", "Ethiopia", "Egypt", "Morocco",
+               "Tunisia", "South Africa", "Senegal", "Cameroon", "Rwanda", "Congo",
+               "Congo, The Democratic Republic of the", "Central African Republic"},
+    "Oceania": {"Australia", "New Zealand", "American Samoa"},
+}
+# Shorter labels for the official pycountry names.
+COUNTRY_LABELS = {
+    "Korea, Republic of": "South Korea", "Bolivia, Plurinational State of": "Bolivia", "Viet Nam": "Vietnam",
+    "Taiwan, Province of China": "Taiwan", "Iran, Islamic Republic of": "Iran", "Russian Federation": "Russia",
+    "Venezuela, Bolivarian Republic of": "Venezuela", "Tanzania, United Republic of": "Tanzania",
+    "Congo, The Democratic Republic of the": "DR Congo",
+}
+
+def _country_continent(country: str) -> str:
+    return next((k for k, names in CONTINENT_COUNTRIES.items() if country in names), "Other")
+
+
 def fig_country_distribution(df: pd.DataFrame, year: int, out_dir: Path):
-    """Single-plot figure: % of papers by first-author country (top 15)."""
+    """% of papers by first-author country (top 15), coloured by continent."""
     if "First author affiliation country" not in df.columns:
         return
 
@@ -766,25 +818,32 @@ def fig_country_distribution(df: pd.DataFrame, year: int, out_dir: Path):
     if country_counts.empty:
         return
 
-    # Convert paper counts to proportions (%) among identified countries
-    total_identified = country_counts.sum()
-    country_pct = (country_counts / total_identified * 100).round(1) if total_identified else country_counts * 0
+    pct_vals = (country_counts / len(valid) * 100).round(1).tolist()
+    labels = [COUNTRY_LABELS.get(c, c) for c in country_counts.index]
+    continents = [_country_continent(c) for c in country_counts.index]
 
+    colors = THEME["continents"]
     fig, ax = plt.subplots(figsize=(10.5, 6))
-
-    countries = country_counts.index.tolist()
-    pct_vals = country_pct.values.tolist()
-    colors_bar = [PURPLE if i < 3 else "#4C1D95" for i in range(len(countries))]
-    bars = ax.barh(countries, pct_vals, color=colors_bar, alpha=0.85, edgecolor=ACCENT, linewidth=0.5)
+    bars = ax.barh(labels, pct_vals, height=0.68, color=[colors[c] for c in continents], zorder=2)
     ax.invert_yaxis()
-    ax.set_xlabel("% of Papers (among countries identified)")
+    ax.set_xlim(0, max(pct_vals) * 1.1)
+    ax.set_xlabel(f"% of papers with an identified country (n = {len(valid)}; top {len(labels)} countries)")
     ax.set_title(f"First-Author Country Distribution ({year})")
-    ax.grid(axis="x", alpha=0.3)
+    ax.grid(axis="x", alpha=0.6, linewidth=0.8)
+    ax.set_axisbelow(True)
+    ax.tick_params(length=0)
+    for side in ("top", "right", "bottom"):
+        ax.spines[side].set_visible(False)
     for bar, v in zip(bars, pct_vals):
-        ax.text(v + 0.2, bar.get_y() + bar.get_height() / 2, f"{v:.1f}%", va="center", fontsize=9)
+        ax.text(v + max(pct_vals) * 0.007, bar.get_y() + bar.get_height() / 2, f"{v:.1f}%", va="center", fontsize=9)
+
+    shown = [c for c in colors if c in continents]
+    ax.legend(handles=[mpatches.Patch(color=colors[c], label=c) for c in shown], title="Continent",
+              loc="lower right", facecolor=THEME["panel"], edgecolor="none", framealpha=1,
+              title_fontproperties={"weight": "bold"})
 
     plt.tight_layout()
-    path = out_dir / "fig3_country_distribution.png"
+    path = out_dir / themed("fig3_country_distribution.png")
     plt.savefig(path, dpi=150, bbox_inches="tight")
     plt.close()
     log.info(f"  Saved: {path}")
@@ -817,7 +876,7 @@ def fig_country_sharing_rate(df: pd.DataFrame, year: int, out_dir: Path):
 
     fig, ax = plt.subplots(figsize=(10.5, 6))
     colors_share = [PINK if v >= 30 else BLUE_DARK for v in sharing_vals]
-    bars = ax.barh(countries, sharing_vals, color=colors_share, alpha=0.85, edgecolor=ACCENT, linewidth=0.5)
+    bars = ax.barh(countries, sharing_vals, color=colors_share, alpha=0.85, edgecolor=BAR_EDGE, linewidth=0.5)
     ax.invert_yaxis()
     ax.set_xlabel("% Papers Sharing Code or Data")
     ax.set_title(f"Code/Data Sharing Rate by Country ({year})")
@@ -865,7 +924,7 @@ def fig_hosting_platforms(df: pd.DataFrame, year: int, out_dir: Path):
     vals = [round(pct[p], 1) for p in platforms]
     palette = [PURPLE, PINK, BLUE_DARK, "#0E7490", "#065F46", GRAY]
     ax.bar(platforms, vals, color=palette[:len(platforms)], alpha=0.85,
-           edgecolor=ACCENT, linewidth=0.5)
+           edgecolor=BAR_EDGE, linewidth=0.5)
     ax.set_ylabel("% of Links")
     ax.set_title(f"Code/Data Hosting Platforms — Alzheimer's & Dementia ({year})")
     ax.grid(axis="y", alpha=0.3)
@@ -915,7 +974,7 @@ def fig_github_link_rate(df: pd.DataFrame, year: int, out_dir: Path):
     labels = ["GitHub link (Yes)", "GitHub link (No)"]
     vals = [round(pct_yes, 1), round(pct_no, 1)]
     colors = [PURPLE, GRAY]
-    bars = ax.bar(labels, vals, color=colors, alpha=0.85, edgecolor=ACCENT, linewidth=0.6)
+    bars = ax.bar(labels, vals, color=colors, alpha=0.85, edgecolor=BAR_EDGE, linewidth=0.6)
     ax.set_ylabel("% of Valid Papers")
     ax.set_title(f"Papers Providing a GitHub Link — Alzheimer's & Dementia ({year})")
     ax.set_ylim(0, max(vals + [10]) * 1.25)
@@ -989,7 +1048,7 @@ def fig_author_gender_distribution(author_gender_log_csv: Path | None, year: int
         labels = order
         vals = [float(pcts[k]) for k in order]
         palette = [color, BLUE_DARK, "#A855F7", GRAY, "#0E7490"]
-        bars = ax.bar(labels, vals, color=palette, alpha=0.85, edgecolor=ACCENT, linewidth=0.6)
+        bars = ax.bar(labels, vals, color=palette, alpha=0.85, edgecolor=BAR_EDGE, linewidth=0.6)
         ax.set_ylabel("% of Papers")
         ax.set_title(f"{title} — Alzheimer's & Dementia ({year})")
         ax.set_ylim(0, max(vals + [10]) * 1.25)
@@ -1007,7 +1066,7 @@ def fig_author_gender_distribution(author_gender_log_csv: Path | None, year: int
             )
 
         plt.tight_layout()
-        path = out_dir / out_name
+        path = out_dir / themed(out_name)
         plt.savefig(path, dpi=150, bbox_inches="tight")
         plt.close()
         log.info(f"  Saved: {path}")
@@ -1102,22 +1161,9 @@ def main():
     fig_sharing_over_time(df, args.year, out_dir)
     fig_sex_analysis_overall(df, args.year, out_dir)
     fig_top_sex_keywords(df, args.year, out_dir)
-    fig_sex_aware_level_distribution(df, args.year, out_dir)
-    fig_country_distribution(df, args.year, out_dir)
     fig_country_sharing_rate(df, args.year, out_dir)
     fig_hosting_platforms(df, args.year, out_dir)
     fig_github_link_rate(df, args.year, out_dir)
-    fig_author_gender_distribution(author_gender_log, args.year, out_dir)
-
-    fig_dataset_mentions(
-        df,
-        year=args.year,
-        out_dir=out_dir,
-        dataset_json=dataset_json,
-        denom="all",
-        out_name="fig12_dataset_proportions_all_papers.png",
-        title="Dataset Mentions (Denominator: All Papers)",
-    )
     fig_dataset_mentions(
         df,
         year=args.year,
@@ -1127,6 +1173,22 @@ def main():
         out_name="fig13_dataset_proportions_dataset_found_papers.png",
         title="Dataset Mentions (Denominator: Papers With ≥1 Dataset Mention)",
     )
+
+    # Figures shown on the website, in both of its themes
+    for theme in ("light", "dark"):
+        use_theme(theme)
+        fig_sex_aware_level_distribution(df, args.year, out_dir)
+        fig_country_distribution(df, args.year, out_dir)
+        fig_author_gender_distribution(author_gender_log, args.year, out_dir)
+        fig_dataset_mentions(
+            df,
+            year=args.year,
+            out_dir=out_dir,
+            dataset_json=dataset_json,
+            denom="all",
+            out_name="fig12_dataset_proportions_all_papers.png",
+            title="Dataset Mentions (Denominator: All Papers)",
+        )
 
     log.info(f"\nAll figures saved to: {out_dir}")
     log.info("=== Step 8 complete ===")

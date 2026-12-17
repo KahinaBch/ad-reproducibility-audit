@@ -34,7 +34,7 @@ Detailed workflow protocol: [`docs/REPRODUCIBILITY_PROTOCOL.md`](docs/REPRODUCIB
 | 4b | `src/scan_dataset_mentions_update_workbook.py` | Detect mentions of known AD datasets (catalogue names + `config/dataset_search_terms.json`, reference lists excluded) |
 | 5 | Manual curation (`src/prepare_sharing_review.py`) | Confirm sharing candidates (Shared code?, Shared data?) in a review sheet |
 | 5b | `src/add_author_gender_from_doi.py` | Add first/last author + inferred gender (optional) |
-| 6 | `src/add_affiliation_country_from_pdfs.py` | Extract first-author country from PDFs |
+| 6 | `src/add_affiliation_country_from_pdfs.py` | Read the first author's country from their affiliation in the PDF |
 | 7 | `src/run_ad_analysis.py` | Statistical analysis |
 | 8 | `src/plot_ad_results.py` | Publication-ready figures |
 
@@ -68,7 +68,7 @@ Headline results by step:
   - Most frequently detected datasets (counts): **ADNI (153)**, **NACC (136)**, **UK Biobank (34)**, **ROSMAP (33)**, **WRAP (32)**, **Rush MAP (30)**, **A4 Study (26)**.
 - **Step 5 (Manual curation):** **134 sharing candidates** (128 code, 21 data) listed in the workbook's `Sharing review` sheet; their manual confirmation is **pending**, so the sharing figures below are candidate counts.
 - **Step 5b (Author metadata + gender, optional):** `workbooks/2025/author_gender_log.csv` created for first/last authors; used by Step 8 to generate gender distribution figures.
-- **Step 6 (Country extraction):** `workbooks/2025/pdf_affiliation_country_log.csv` created; Step 7 summary shows **905/913 papers (99.1%)** with an identified first-author country.
+- **Step 6 (Country extraction):** `workbooks/2025/pdf_affiliation_country_log.csv` created; **912/913 papers (99.9%)** have an identified first-author country (40 countries). Most frequent: **United States (497)**, **China (99)**, **United Kingdom (49)**, **Canada (34)**, **Australia (30)**.
 - **Step 7 (Analysis):** `workbooks/2025/AD_2025_analysis.xlsx` generated. Key results:
   - **Code sharing (candidates):** 127/913 (13.9%)
   - **Data sharing (candidates):** 21/913 (2.3%)
@@ -80,6 +80,7 @@ Notes:
 - Step 7/8 “sharing” metrics are augmented using scan logs to avoid undercounting when workbook fields are blank.
 - Step 4b results are computed from the PDF scan log (one row per scanned PDF).
 - **Method revision (December 2026).** An earlier version of these results reported 88.6% code sharing and MAPT in 72 papers. Both were artefacts: keywords were matched as substrings ("script" inside "manuscript" in 662 papers) and generic method words counted as sharing; the dataset search matched "MAPT" (the tau gene), SAS (the software), "Acad" (Proc Natl Acad Sci) and similar words, and counted reference-list citations. Steps 3, 4b, 7 and 8 were rerun with whole-word matching, evidence-based sharing rules, per-dataset search terms and reference lists excluded.
+- **Country correction (December 2026).** Step 6 used to search the whole page header for substrings ("usa" in "causal", "roc" = Taiwan in "neurocognitive"), which gave the wrong country for 253 of 913 papers and overcounted the United States (642 instead of 497). It now reads the first author's own affiliation and matches whole words. Steps 6–8 were rerun. The country × sharing test (Step 7) changed accordingly, but it still rests on sharing candidates that have not been curated.
 
 ---
 
@@ -192,6 +193,10 @@ python src/add_affiliation_country_from_pdfs.py \
   --xlsx workbooks/2023/AD-ReproducibleResearch_2023.xlsx
 ```
 
+Outputs:
+- Updates the workbook column `First author affiliation country`
+- Writes `workbooks/2023/pdf_affiliation_country_log.csv`, with the affiliation text used for each paper. Review rows whose `status` is `check` or `country_not_found`.
+
 ### Step 7 — Statistical analysis
 ```bash
 python src/run_ad_analysis.py \
@@ -234,7 +239,7 @@ python src/plot_ad_results.py \
 Figures produced (all are percentages/proportions; one plot per file):
 - `fig1_sharing_by_month.png`: Monthly % of papers sharing code and/or data (year timeline).
 - `fig2_sex_keyword_analysis.png`: % of papers flagged as containing sex-specific keywords (overall).
-- `fig3_country_distribution.png`: Distribution of first-author countries (share of papers by country).
+- `fig3_country_distribution.png`: Distribution of first-author countries (top 15, % of papers with an identified country, bars coloured by continent).
 - `fig4_hosting_platforms.png`: Breakdown of where shared resources are hosted (e.g., GitHub/OSF/Zenodo).
 - `fig6_sex_aware_level_distribution.png`: Distribution of “sex-aware level” categories (share of papers per level).
 - `fig7_top_sex_keywords.png`: Top matched sex-related keywords (share of papers mentioning each keyword).
@@ -244,6 +249,8 @@ Figures produced (all are percentages/proportions; one plot per file):
 - `fig11_last_author_gender_distribution.png`: Last-author gender distribution (from `author_gender_log.csv`).
 - `fig12_dataset_proportions_all_papers.png`: Dataset mentions as % of all papers (denominator = all valid papers).
 - `fig13_dataset_proportions_dataset_found_papers.png`: Dataset mentions as % of dataset-mention papers only (denominator = papers with ≥1 dataset).
+
+The figures shown on the website (fig3, fig6, fig10, fig11, fig12) are written twice: `fig*.png` for its dark theme and `fig*_light.png` for its light theme.
 
 Dataset figure coloring:
 - Bars are color-coded by dataset origin inferred from the dataset catalogue JSON (`origin` country list), grouped into region buckets (e.g., Americas/Europe/Asia/Multi-region).
@@ -281,6 +288,7 @@ plots/
     fig11_last_author_gender_distribution.png
     fig12_dataset_proportions_all_papers.png
     fig13_dataset_proportions_dataset_found_papers.png
+    fig{3,6,10,11,12}_*_light.png         ← light-theme versions for the website
 docs/
   REPRODUCIBILITY_PROTOCOL.md             ← End-to-end process and QC guidance
 ```
