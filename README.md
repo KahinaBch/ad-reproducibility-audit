@@ -29,9 +29,11 @@ Detailed workflow protocol: [`docs/REPRODUCIBILITY_PROTOCOL.md`](docs/REPRODUCIB
 |------|--------|-------------|
 | 1 | `src/get_ad_dois_by_year.py` | Retrieve DOI list from Crossref |
 | 2 | `src/sort_ad_pdfs_by_acceptance_and_build_workbook.py` | Sort PDFs by acceptance month, build Excel workbook |
+| 2b | `src/remove_duplicate_papers.py` | Remove papers downloaded twice (same DOI) from the workbook and logs |
 | 3 | `src/scan_keywords_update_workbook.py` | Scan PDFs for code-availability / reproducibility keywords, as whole words (+ repo link) |
 | 4 | `src/scan_sex_keywords_update_workbook.py` | **NOVEL**: detect sex-specific analysis keywords |
 | 4b | `src/scan_dataset_mentions_update_workbook.py` | Detect mentions of known AD datasets (catalogue names + `config/dataset_search_terms.json`, reference lists excluded) |
+| 4c | `src/scan_study_types_update_workbook.py` | Classify papers by type of data investigated: fluid biomarkers, MRI, PET, genetics, exposome |
 | 5 | Manual curation (`src/prepare_sharing_review.py`) | Confirm sharing candidates (Shared code?, Shared data?) in a review sheet |
 | 5b | `src/add_author_gender_from_doi.py` | Add first/last author + inferred gender (optional) |
 | 6 | `src/add_affiliation_country_from_pdfs.py` | Read the first author's country from their affiliation in the PDF |
@@ -49,6 +51,7 @@ All figures produced by Step 8 are percent/proportion based (not raw counts), an
 - Step 3 writes `workbooks/{year}/keyword_scan_log.csv` (includes `repo_link` and `matched_row`)
 - Step 4 writes `workbooks/{year}/sex_keyword_scan_log.csv`
 - Step 4b writes `workbooks/{year}/dataset_scan_log.csv`
+- Step 4c writes `workbooks/{year}/study_type_scan_log.csv`
 - Step 5b writes `workbooks/{year}/author_gender_log.csv`
 
 ---
@@ -60,19 +63,23 @@ This repository includes a complete end-to-end run for 2025 under `data/raw/pdfs
 Headline results by step:
 
 - **Step 1 (DOIs):** Crossref retrieval produced **6,931 DOIs** → `data/raw/ad_2025_dois.csv`.
-- **Step 2 (PDF sort + workbook):** **913 PDFs** were organized into month folders under `data/raw/pdfs/2025/{Month}/` and compiled into `workbooks/2025/AD-ReproducibleResearch_2025.xlsx` (**913 workbook rows**).
-- **Step 3 (Open-science keyword scan):** `workbooks/2025/keyword_scan_log.csv` created; Step 7 summary shows **441/913 papers (48.3%)** with an open-science keyword match (whole words) and **86/913 papers (9.4%)** with an extracted repository link (including **80 GitHub links**).
-- **Step 4 (Sex-specific keywords):** `workbooks/2025/sex_keyword_scan_log.csv` created; Step 7 summary shows **233/913 papers (25.5%)** with sex-specific keywords.
+- **Step 2 (PDF sort + workbook):** **910 papers** (913 PDFs, of which three were second copies, removed with `src/remove_duplicate_papers.py`) were organized into month folders under `data/raw/pdfs/2025/{Month}/` and compiled into `workbooks/2025/AD-ReproducibleResearch_2025.xlsx` (**910 workbook rows**).
+- **Step 3 (Open-science keyword scan):** `workbooks/2025/keyword_scan_log.csv` created; Step 7 summary shows **441/910 papers (48.5%)** with an open-science keyword match (whole words) and **86/910 papers (9.5%)** with an extracted repository link (including **80 GitHub links**).
+- **Step 4 (Sex-specific keywords):** `workbooks/2025/sex_keyword_scan_log.csv` created; Step 7 summary shows **233/910 papers (25.6%)** with sex-specific keywords.
   - Sex-aware level breakdown in the workbook: **37 “sex-aware main focus”**, **196 “sex-aware consideration”**, remainder “none/unknown”.
-- **Step 4b (Dataset mentions):** `workbooks/2025/dataset_scan_log.csv` created against the 72-dataset catalogue; **402/913 PDFs (44.0%)** mention ≥1 known dataset outside their reference list.
+- **Step 4b (Dataset mentions):** `workbooks/2025/dataset_scan_log.csv` created against the 72-dataset catalogue; **401/910 PDFs (44.1%)** mention ≥1 known dataset outside their reference list.
   - Most frequently detected datasets (counts): **ADNI (153)**, **NACC (136)**, **UK Biobank (34)**, **ROSMAP (33)**, **WRAP (32)**, **Rush MAP (30)**, **A4 Study (26)**.
-- **Step 5 (Manual curation):** **134 sharing candidates** (128 code, 21 data) listed in the workbook's `Sharing review` sheet; their manual confirmation is **pending**, so the sharing figures below are candidate counts.
+- **Step 4c (Types of data):** `workbooks/2025/study_type_scan_log.csv` created. Papers focusing on **fluid biomarkers: 198 (21.8%)**, **MRI: 160 (17.6%)**, **PET: 133 (14.6%)**, **genetics: 85 (9.3%)**, **exposome: 82 (9.0%)**; **480 (52.7%)** focus on at least one, 150 on two or more.
+  - 420 papers (46.2%) focus on at least one biological type; only 22 of them also focus on the exposome.
+  - Exposome papers by main topic: **lifestyle 57**, **social 21**, **physical-chemical 5**, **ecosystems 3** (6 distinct papers for the last two).
+  - Genetics: 38 of the 85 papers have APOE or familial mutations as their only genetic topic.
+- **Step 5 (Manual curation):** **133 sharing candidates** (127 code, 21 data) listed in the workbook's `Sharing review` sheet; their manual confirmation is **pending**, so the sharing figures below are candidate counts.
 - **Step 5b (Author metadata + gender, optional):** `workbooks/2025/author_gender_log.csv` created for first/last authors; used by Step 8 to generate gender distribution figures.
-- **Step 6 (Country extraction):** `workbooks/2025/pdf_affiliation_country_log.csv` created; **912/913 papers (99.9%)** have an identified first-author country (40 countries). Most frequent: **United States (497)**, **China (99)**, **United Kingdom (49)**, **Canada (34)**, **Australia (30)**.
+- **Step 6 (Country extraction):** `workbooks/2025/pdf_affiliation_country_log.csv` created; **909/910 papers (99.9%)** have an identified first-author country (40 countries). Most frequent: **United States (495)**, **China (99)**, **United Kingdom (48)**, **Canada (35)**, **Australia (30)**.
 - **Step 7 (Analysis):** `workbooks/2025/AD_2025_analysis.xlsx` generated. Key results:
-  - **Code sharing (candidates):** 127/913 (13.9%)
-  - **Data sharing (candidates):** 21/913 (2.3%)
-  - **Code OR data sharing (candidates):** 133/913 (14.6%)
+  - **Code sharing (candidates):** 127/910 (14.0%)
+  - **Data sharing (candidates):** 21/910 (2.3%)
+  - **Code OR data sharing (candidates):** 133/910 (14.6%)
   - Hosting platforms detected in links (counts): **GitHub 80**, **OSF 4**, **Zenodo 2**
 - **Step 8 (Figures):** Figures written to `plots/2025/fig*.png` (see Step 8 section below for per-figure descriptions).
 
@@ -80,7 +87,7 @@ Notes:
 - Step 7/8 “sharing” metrics are augmented using scan logs to avoid undercounting when workbook fields are blank.
 - Step 4b results are computed from the PDF scan log (one row per scanned PDF).
 - **Method revision (December 2026).** An earlier version of these results reported 88.6% code sharing and MAPT in 72 papers. Both were artefacts: keywords were matched as substrings ("script" inside "manuscript" in 662 papers) and generic method words counted as sharing; the dataset search matched "MAPT" (the tau gene), SAS (the software), "Acad" (Proc Natl Acad Sci) and similar words, and counted reference-list citations. Steps 3, 4b, 7 and 8 were rerun with whole-word matching, evidence-based sharing rules, per-dataset search terms and reference lists excluded.
-- **Country correction (December 2026).** Step 6 used to search the whole page header for substrings ("usa" in "causal", "roc" = Taiwan in "neurocognitive"), which gave the wrong country for 253 of 913 papers and overcounted the United States (642 instead of 497). It now reads the first author's own affiliation and matches whole words. Steps 6–8 were rerun. The country × sharing test (Step 7) changed accordingly, but it still rests on sharing candidates that have not been curated.
+- **Country correction (December 2026).** Step 6 used to search the whole page header for substrings ("usa" in "causal", "roc" = Taiwan in "neurocognitive"), which gave the wrong country for 253 of 913 papers and overcounted the United States (642 instead of 497, counts before duplicates were removed). It now reads the first author's own affiliation and matches whole words. Steps 6–8 were rerun. The country × sharing test (Step 7) changed accordingly, but it still rests on sharing candidates that have not been curated.
 
 ---
 
@@ -120,6 +127,14 @@ python src/sort_ad_pdfs_by_acceptance_and_build_workbook.py \
   --pdf-folder /path/to/your/2023_pdfs
 ```
 Output: `workbooks/2023/AD-ReproducibleResearch_2023.xlsx`
+
+### Step 2b — Remove duplicate downloads
+```bash
+python src/remove_duplicate_papers.py \
+  --year-folder /path/to/your/2023_pdfs \
+  --xlsx workbooks/2023/AD-ReproducibleResearch_2023.xlsx
+```
+Rows with the same DOI are the same paper. The extra row and its log entries are removed, and the extra PDF is moved to `duplicates_backup/` in the PDF folder.
 
 ### Step 3 — Scan code-availability / reproducibility keywords
 ```bash
@@ -163,6 +178,25 @@ python src/scan_dataset_mentions_update_workbook.py \
 Outputs:
 - Updates workbook columns: `Dataset(s) mentioned?`, `Dataset names matched`
 - Writes `workbooks/2023/dataset_scan_log.csv`
+
+### Step 4c — Classify types of data investigated
+```bash
+python src/scan_study_types_update_workbook.py \
+  --year-folder /path/to/your/2023_pdfs \
+  --xlsx workbooks/2023/AD-ReproducibleResearch_2023.xlsx
+```
+Each paper gets a level per type (focus, used/discussed, brief mention, none). The word lists are in `src/exposome_keywords.py` (exposome, by the four domains of [Vermeulen et al. 2020](https://doi.org/10.1126/science.aay3164)) and `src/count_study_types.py` (fluid biomarkers, MRI, PET, genetics, thresholds); to add a type, add its words and thresholds to `count_study_types.py`.
+
+Outputs:
+- Updates workbook columns `Data types (focus)`, one column per type (level) and `Data type topics`
+- Writes `workbooks/2023/study_type_scan_log.csv`
+
+To explore the exposome words on their own (any folder of papers or a .csv of abstracts; not part of the pipeline):
+```bash
+python src/explore_strict.py PAPERS   # words that rarely appear outside exposure studies
+python src/explore_broad.py PAPERS    # adds lifestyle and social words, with their role (main topic, covariate…)
+python src/count_study_types.py PAPERS
+```
 
 ### Step 5 — Manual curation
 List the sharing candidates (repository link, explicit code statement, or data-repository name) in a `Sharing review` sheet, with the passage of the PDF that triggered each one:
@@ -249,8 +283,11 @@ Figures produced (all are percentages/proportions; one plot per file):
 - `fig11_last_author_gender_distribution.png`: Last-author gender distribution (from `author_gender_log.csv`).
 - `fig12_dataset_proportions_all_papers.png`: Dataset mentions as % of all papers (denominator = all valid papers).
 - `fig13_dataset_proportions_dataset_found_papers.png`: Dataset mentions as % of dataset-mention papers only (denominator = papers with ≥1 dataset).
+- `fig14_data_types_investigated.png`: Level of engagement with each type of data (% of papers; Step 4c).
+- `fig15_exposome_topics.png`: Main topics of the exposome papers, by exposome domain (number of papers).
+- `fig16_biological_data_topics.png`: Main topics of the fluid biomarker, MRI, PET and genetics papers (number of papers).
 
-The figures shown on the website (fig3, fig6, fig10, fig11, fig12) are written twice: `fig*.png` for its dark theme and `fig*_light.png` for its light theme.
+The figures shown on the website (fig3, fig6, fig10, fig11, fig12, fig14, fig15, fig16) are written twice: `fig*.png` for its dark theme and `fig*_light.png` for its light theme.
 
 Dataset figure coloring:
 - Bars are color-coded by dataset origin inferred from the dataset catalogue JSON (`origin` country list), grouped into region buckets (e.g., Americas/Europe/Asia/Multi-region).
@@ -272,6 +309,7 @@ workbooks/
     keyword_scan_log.csv                  ← Step 3 log
     sex_keyword_scan_log.csv              ← Step 4 log
     dataset_scan_log.csv                  ← Step 4b log
+    study_type_scan_log.csv               ← Step 4c log
     author_gender_log.csv                 ← Step 5b log (optional)
     pdf_affiliation_country_log.csv       ← Step 6 log
 plots/
@@ -288,7 +326,10 @@ plots/
     fig11_last_author_gender_distribution.png
     fig12_dataset_proportions_all_papers.png
     fig13_dataset_proportions_dataset_found_papers.png
-    fig{3,6,10,11,12}_*_light.png         ← light-theme versions for the website
+    fig14_data_types_investigated.png
+    fig15_exposome_topics.png
+    fig16_biological_data_topics.png
+    fig{3,6,10,11,12,14,15,16}_*_light.png ← light-theme versions for the website
 docs/
   REPRODUCIBILITY_PROTOCOL.md             ← End-to-end process and QC guidance
 ```

@@ -9,6 +9,7 @@ This protocol defines the expected data organization, execution order, and quali
   - Open-science sharing indicators
   - Sex-specific analysis signals (AD-specific contribution)
   - Dataset mention detection (catalogue-based keyword search)
+  - Types of data investigated: fluid biomarkers, MRI, PET, genetics, exposome (Step 4c)
   - First-author affiliation country
 - Optional / exploratory:
   - Author metadata + name-based gender inference (Step 5b)
@@ -48,6 +49,12 @@ Notes:
 - Current implementation uses acceptance-date patterns detected in PDF text to infer month.
 - Article titles are extracted from PDF metadata/text (filename used only as fallback).
 - If a month cannot be inferred, papers are placed in `Unclassified` in the workbook.
+
+### Step 2b — Duplicate removal
+Script: `src/remove_duplicate_papers.py`
+
+- Input: year PDF folder, workbook path
+- Rows with the same DOI are the same paper: the copy named "-2" is removed from the workbook and the logs (row numbers are updated), and its PDF is moved to `duplicates_backup/`.
 
 ### Step 3 — Code-availability / reproducibility keyword scan
 Script: `src/scan_keywords_update_workbook.py`
@@ -99,6 +106,26 @@ Matching rules:
 Notes:
 - This is a keyword-search heuristic; manual validation is recommended.
 - When datasets are added to the catalogue, check new names for ambiguity and add full names to the config file before rerunning.
+
+### Step 4c — Types of data investigated
+Script: `src/scan_study_types_update_workbook.py` (word lists and thresholds: `src/count_study_types.py`, `src/exposome_keywords.py`)
+
+- Input: year PDF folder, workbook path
+- Output:
+  - Updated workbook columns `Data types (focus)`, one column per type (level), `Data type topics`
+  - `workbooks/{year}/study_type_scan_log.csv`
+
+Classification rules:
+- `focus`: enough mentions in the whole paper and in the title/abstract. Thresholds (whole paper, title/abstract): MRI, PET and fluid biomarkers 20 and 2; genetics 20 and 2, or 20 and 8 for APOE/familial words; exposome 5 and 2 for specific words, or 20 and 4 for lifestyle/social words. Texts under 1,000 words need 3 mentions (5 for APOE, lifestyle and social words).
+- `used/discussed`: 10 or more mentions; `brief mention`: 1 to 9; `none`.
+- Fluid biomarkers need wording tied to blood or CSF (e.g. "plasma p-tau217", "CSF tau"), a p-tau site, NfL, the Aβ42/40 ratio or an assay name; GFAP or phosphorylated tau alone are not counted, because they are often tissue staining.
+- Main topics of a focus paper: 3 or more mentions, at least 2 of them in the title/abstract.
+- "Title/abstract" means title, abstract, keywords and highlights, located by their headings. Affiliations, correspondence and funding, which come before the abstract in this journal, are not counted there.
+- The reference list is excluded; text is extracted with pdfminer, which keeps words and headings apart better than PyPDF2.
+
+When the word lists or thresholds change, also update the website, which shows them below the Pillar IV figures (`ad-diversity-website/lib/studyTypeKeywords.json` and `components/StudyTypeMethods.tsx`).
+
+Checks on the 2025 run: titles and trigger words were read for all exposome and genetics papers, 45 of the 160 MRI, 40 of the 133 PET and 40 of the fluid biomarker papers, and papers with a type's word in the title but below the thresholds were listed (MRI 0, PET 0, genetics 11, exposome 10). Most genetics cases are studies of autosomal-dominant cohorts, which the thresholds leave out on purpose; about 8 exposome papers are borderline misses. About 2 of the 198 fluid biomarker papers measure p-tau in tissue.
 
 ### Step 5 — Manual curation
 
@@ -204,3 +231,5 @@ Before plots (Step 8):
   - 912/913 papers attributed (previously 905); the country changed for 253 papers; United States 642 → 497.
   - Checked against the correspondence address on page 1 (813 papers): 30 differed, all because the corresponding author works in another country.
   - Not attributed: the World Dementia Council statement (February, row 2), which lists no author affiliation.
+- Duplicates removed (December 2026): three papers had been downloaded twice (DOIs 10.1002/alz.70192, alz.70144, alz.70834); same text in both files. The set is now 910 papers, and Steps 7 and 8 and the `Sharing review` sheet (133 candidates) were rerun. Counts above this line refer to the 913 files.
+- Step 4c added and run (December 2026) on the 910 papers: fluid biomarkers 198, MRI 160, PET 133, genetics 85, exposome 82 focus papers.

@@ -52,12 +52,18 @@ THEMES = {
         "text": "#F3F4F6", "accent": "#DDD6FE", "bar_edge": "#DDD6FE",
         "continents": {"North America": "#7C3AED", "Europe": "#EC4899", "Asia": "#0EA5E9", "South America": "#0D9488",
                        "Africa": "#65A30D", "Oceania": "#B45309", "Multi-region": "#94A3B8", "Other": "#6B7280"},
+        "levels": {"focus": "#67E8F9", "used/discussed": "#0E9CB8", "brief mention": "#155E75", "none": "#4B4663"},
+        "domains": {"Lifestyle": "#0EA5E9", "Social": "#EC4899", "Physical-Chemical": "#B45309", "Ecosystems": "#65A30D"},
+        "types": {"Fluid biomarkers": "#EC4899", "MRI": "#7C3AED", "PET": "#B45309", "Genetics": "#0D9488"},
     },
     "light": {
         "suffix": "_light", "bg": "#FFFFFF", "panel": "#FFFFFF", "spine": "#D5CCE6", "grid": "#D5CCE6",
         "text": "#1F1535", "accent": "#1F1535", "bar_edge": "#FFFFFF",
         "continents": {"North America": "#5B21B6", "Europe": "#EC4899", "Asia": "#2563EB", "South America": "#0891B2",
                        "Africa": "#166534", "Oceania": "#D97706", "Multi-region": "#64748B", "Other": "#6B7280"},
+        "levels": {"focus": "#155E75", "used/discussed": "#0891B2", "brief mention": "#58BDD3", "none": "#DAD6E3"},
+        "domains": {"Lifestyle": "#0891B2", "Social": "#EC4899", "Physical-Chemical": "#D97706", "Ecosystems": "#166534"},
+        "types": {"Fluid biomarkers": "#EC4899", "MRI": "#7C3AED", "PET": "#D97706", "Genetics": "#0891B2"},
     },
 }
 
@@ -998,6 +1004,123 @@ def fig_github_link_rate(df: pd.DataFrame, year: int, out_dir: Path):
     log.info(f"  Saved: {path}")
 
 
+STUDY_TYPES = ["Fluid biomarkers", "MRI", "PET", "Genetics", "Exposome"]
+# Figure labels for topics whose name in the word list is technical
+TOPIC_LABELS = {
+    "Lifestyle (generic, added)": "Lifestyle in general", "Inequality (area level)": "Neighbourhood disadvantage",
+    "Inequality (deprivation indices, general)": "Inequality, deprivation indices", "Household income": "Income, socioeconomic status",
+    "Psychological and mental stress": "Psychological stress", "Social networks": "Social networks, support",
+    "Metals and generic pollutants (added)": "Metals, other pollutants", "Outdoor and indoor air pollution": "Air pollution",
+    "Built environment and urban land uses": "Built environment", "Sleep behavior": "Sleep",
+    "MRI (general)": "MRI in general", "White matter lesions, vascular MRI": "White matter lesions, vascular",
+    "Assays and proteomic platforms": "Assays, proteomic platforms", "PET (general)": "PET in general",
+    "Synaptic, inflammation and other PET": "Synaptic, inflammation, other PET", "p-tau (181, 217, 231...)": "p-tau (181, 217, 231…)",
+    "Familial/autosomal-dominant AD": "Familial mutations", "Perfusion, iron and other MRI": "Perfusion, iron, other MRI",
+}
+
+
+def _valid_papers(df: pd.DataFrame) -> pd.DataFrame:
+    return df[df.get("False Positive?", pd.Series(dtype=str)).str.lower() != "yes"]
+
+
+def _ink_on(color: str) -> str:
+    """Black or white text, whichever reads better on a fill."""
+    r, g, b = (int(color[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    return "#111827" if 0.2126 * r ** 2.2 + 0.7152 * g ** 2.2 + 0.0722 * b ** 2.2 > 0.30 else "#FFFFFF"
+
+
+def _bare_axes(ax) -> None:
+    ax.tick_params(length=0)
+    for side in ("top", "right", "bottom"):
+        ax.spines[side].set_visible(False)
+
+
+def fig_study_type_levels(df: pd.DataFrame, year: int, out_dir: Path):
+    """How strongly papers engage with each type of data (% of papers per level)."""
+    if any(k not in df.columns for k in STUDY_TYPES):
+        log.warning("Data type columns not found (run Step 4c) — skipping data type figures.")
+        return
+    valid = _valid_papers(df)
+    colors = THEME["levels"]
+    types = sorted(STUDY_TYPES, key=lambda k: -valid[k].eq("focus").sum())
+    fig, ax = plt.subplots(figsize=(10.5, 5.2))
+    left = np.zeros(len(types))
+    for level, color in colors.items():
+        pct = np.array([valid[k].eq(level).sum() / len(valid) * 100 for k in types])
+        ax.barh(types, pct, left=left, height=0.56, color=color, edgecolor=THEME["panel"], linewidth=2,
+                label=level.capitalize())
+        for y, (x, w) in enumerate(zip(left, pct)):
+            if w >= 4:
+                ax.text(x + w / 2, y, f"{w:.1f}%", ha="center", va="center", fontsize=10, color=_ink_on(color))
+        left += pct
+    ax.invert_yaxis()
+    ax.set_xlim(0, 100)
+    ax.set_xlabel(f"% of papers (n = {len(valid)})")
+    ax.set_title(f"Types of Data Investigated ({year})", pad=34)
+    _bare_axes(ax)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=4, frameon=False, fontsize=10)
+    plt.tight_layout()
+    path = out_dir / themed("fig14_data_types_investigated.png")
+    plt.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close()
+    log.info(f"  Saved: {path}")
+
+
+def _topic_counts(valid: pd.DataFrame, groups) -> list[tuple[str, str, int]]:
+    """(group, topic, papers) for the "Data type topics" of the given groups, largest first."""
+    counts: dict[tuple[str, str], int] = {}
+    for value in valid["Data type topics"].dropna():
+        for topic in _split_semicolon_list(value):
+            group, _, name = topic.partition(": ")
+            if group in groups:
+                counts[(group, name)] = counts.get((group, name), 0) + 1
+    return sorted(((g, t, n) for (g, t), n in counts.items()), key=lambda r: (-r[2], list(groups).index(r[0]), r[1]))
+
+
+def _fig_topics(rows, colors, n_focus: str, title: str, legend: str, out_name: str, out_dir: Path):
+    fig, ax = plt.subplots(figsize=(10.5, 0.36 * len(rows) + 1.7))
+    labels = [TOPIC_LABELS.get(t, t) for _, t, _ in rows]
+    vals = [n for _, _, n in rows]
+    bars = ax.barh(labels, vals, height=0.66, color=[colors[g] for g, _, _ in rows])
+    ax.invert_yaxis()
+    ax.set_xlim(0, max(vals) * 1.1)
+    ax.xaxis.set_major_locator(plt.MaxNLocator(integer=True))
+    ax.set_xlabel(f"Papers with this main topic ({n_focus}; a paper can have several)")
+    ax.set_title(title)
+    ax.grid(axis="x", alpha=0.6, linewidth=0.8)
+    ax.set_axisbelow(True)
+    _bare_axes(ax)
+    for bar, v in zip(bars, vals):
+        ax.text(v + max(vals) * 0.01, bar.get_y() + bar.get_height() / 2, str(v), va="center", fontsize=10)
+    shown = [g for g in colors if any(g == r[0] for r in rows)]
+    ax.legend(handles=[mpatches.Patch(color=colors[g], label=g) for g in shown], title=legend, loc="lower right",
+              facecolor=THEME["panel"], edgecolor="none", framealpha=1, title_fontproperties={"weight": "bold"})
+    plt.tight_layout()
+    path = out_dir / themed(out_name)
+    plt.savefig(path, dpi=150, bbox_inches="tight")
+    plt.close()
+    log.info(f"  Saved: {path}")
+
+
+def fig_study_type_topics(df: pd.DataFrame, year: int, out_dir: Path):
+    """Main topics of the papers focusing on the exposome (by domain), and on biological data (by type)."""
+    if "Data type topics" not in df.columns:
+        return
+    valid = _valid_papers(df)
+    n = {k: int(valid[k].eq("focus").sum()) for k in STUDY_TYPES}
+    exposome = _topic_counts(valid, THEME["domains"])
+    if exposome:
+        _fig_topics(exposome, THEME["domains"], f"{n['Exposome']} exposome papers", f"Which Exposures Are Studied? ({year})",
+                    "Exposome domain", "fig15_exposome_topics.png", out_dir)
+    other = _topic_counts(valid, THEME["types"])
+    if other:
+        order = list(THEME["types"])
+        other.sort(key=lambda r: (order.index(r[0]), -r[2]))   # grouped by type, largest first
+        n_any = int(valid[order].eq("focus").any(axis=1).sum())
+        _fig_topics(other, THEME["types"], f"{n_any} papers focusing on these types",
+                    f"Which Biological Data Are Studied? ({year})", "Type of data", "fig16_biological_data_topics.png", out_dir)
+
+
 def _normalize_gender(val: str) -> str:
     s = "" if val is None else str(val).strip()
     if not s or s.lower() in {"nan", "none", ""}:
@@ -1180,6 +1303,8 @@ def main():
         fig_sex_aware_level_distribution(df, args.year, out_dir)
         fig_country_distribution(df, args.year, out_dir)
         fig_author_gender_distribution(author_gender_log, args.year, out_dir)
+        fig_study_type_levels(df, args.year, out_dir)
+        fig_study_type_topics(df, args.year, out_dir)
         fig_dataset_mentions(
             df,
             year=args.year,

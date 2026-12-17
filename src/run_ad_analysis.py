@@ -25,6 +25,7 @@ import pandas as pd
 import openpyxl
 from scipy import stats
 
+from count_study_types import MAIN as STUDY_TYPES
 from sharing_rules import is_code_candidate, is_data_candidate
 
 logging.basicConfig(
@@ -243,6 +244,17 @@ def run_analysis(df: pd.DataFrame, year: int) -> dict:
             all_sex_kw.extend([k.strip() for k in str(val).split(";") if k.strip()])
         results["top_sex_keywords"] = Counter(all_sex_kw).most_common(10)
 
+    # ── Types of data investigated (Step 4c) ─────────────────────────────────
+    if "Data types (focus)" in df_valid.columns:
+        results["study_types"] = {
+            k: {lvl: int(df_valid[k].eq(lvl).sum()) for lvl in ("focus", "used/discussed", "brief mention", "none")}
+            for k in STUDY_TYPES
+        }
+        results["focus_combinations"] = df_valid["Data types (focus)"].value_counts().to_dict()
+        domains = ("Lifestyle", "Social", "Physical-Chemical", "Ecosystems")
+        topics = df_valid["Data type topics"].fillna("").astype(str)
+        results["exposome_domains"] = {d: int(topics.str.contains(f"{d}: ", regex=False).sum()) for d in domains}
+
     # ── Country distribution ──────────────────────────────────────────────────
     if "First author affiliation country" in df_valid.columns:
         country_counts = df_valid["First author affiliation country"].dropna()
@@ -328,6 +340,10 @@ def save_summary_excel(results: dict, out_path: Path, year: int):
         ["--- SEX-SPECIFIC ANALYSIS ---", ""],
         ["Papers with sex-specific keywords", results.get("n_sex_specific", "N/A")],
         ["% papers with sex analysis", f"{results.get('pct_sex_specific', 'N/A')}%"],
+        ["", ""],
+        *[[f"Data types: {k} - {lvl}", n] for k, v in results.get("study_types", {}).items() for lvl, n in v.items()],
+        *[[f"Data types in focus: {k}", n] for k, n in results.get("focus_combinations", {}).items()],
+        *[[f"Exposome papers with a main topic in: {k}", n] for k, n in results.get("exposome_domains", {}).items()],
         ["", ""],
         ["--- COUNTRY ---", ""],
         ["Papers with country identified", results.get("n_country_identified", "N/A")],
